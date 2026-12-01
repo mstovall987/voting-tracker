@@ -9,6 +9,9 @@ bill and roll-call vote with one:
 * Amendments to budget and spending bills (budget resolutions, reconciliation, appropriations)
   cover every subject, so for those the topic is read from the amendment's own text using the
   keyword rules below (falling back to "Budget & spending").
+
+The House adds rules of its own on top of these, in export.py (house_vote_topic, house_text_topic
+and house_stage).
 """
 from __future__ import annotations
 

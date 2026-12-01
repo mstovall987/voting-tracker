@@ -3,15 +3,6 @@
 import { h } from '../ui.js';
 
 const PAGES = {
-  house: {
-    title: 'House of Representatives',
-    lede: 'Next up. The same views as the Senate (map by district, member profiles, legislation, floor votes) for all 435 members.',
-    cards: [
-      ['Votes', ['Clerk of the House roll-call XML, posted within minutes of each vote (clerk.house.gov)', 'Congress.gov API House vote endpoints', 'Voteview, for history and ideology scores']],
-      ['Bills', ['The same Congress.gov bill-status records already used for the Senate (H.R., H.Res., H.J.Res., H.Con.Res.)']],
-      ['Members', ['The same congress-legislators dataset, plus congressional-district maps from the Census Bureau']],
-    ],
-  },
   president: {
     title: 'The President',
     lede: 'Presidents do not vote, so this view will track what they act on: bills signed or vetoed, executive orders, and nominations sent to the Senate.',
