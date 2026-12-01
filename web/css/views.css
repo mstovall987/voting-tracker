@@ -1,0 +1,81 @@
+/* ==========================================================================================
+   Views: rules for the member list, profile and compare pages, mostly for the House (votes, vote, bill,
+   legislation and topic pages go in votes.css). Loaded after app.css and chambers.css. Scope any rule that touches an existing
+   class under main[data-chamber="house"] (or use a new class, as .member-table for both chambers' lists); never
+   redefine the shared classes in chambers.css (.seat-tag, .fill-V, .bg-V, .ring-V, .nonvoting).
+   End this file with its own @media (max-width: 640px) block.
+   ========================================================================================== */
+
+/* ------------------------------------------------------------------------------- member list */
+/* both chambers' lists: a full-size target for the sort buttons */
+.member-table table.data th button { min-height: 24px; }
+.member-sub .nonvoting { margin-left: 6px; vertical-align: 1px; }
+.seat-cell { display: flex; align-items: center; gap: 8px; }
+/* every badge one width (the widest label, "WY-AL", fits), so the place names line up */
+.seat-cell .seat-tag { min-width: 56px; padding: 0 5px; }
+/* a long place name takes two lines at most ("Northern Mariana / Islands") */
+.seat-cell .place { color: var(--ink-2); font-size: 13.5px; line-height: 1.3; min-width: 7.5em; }
+
+/* the House median: a reference row pinned above the members, whatever the sort */
+table.data tbody tr.median-row { cursor: default; }
+table.data tbody tr.median-row td {
+  background: var(--surface-2); font-weight: 650; color: var(--ink);
+  border-bottom: 1px solid var(--border-strong);
+}
+table.data tbody tr.median-row td:first-child { border-radius: 12px 0 0 12px; }
+table.data tbody tr.median-row td:last-child { border-radius: 0 12px 12px 0; }
+table.data tbody tr.median-row:hover td { background: var(--surface-2); }
+.median-label { display: flex; flex-direction: column; gap: 1px; padding-left: 52px; letter-spacing: -0.01em; }
+.median-label span { font-size: 12px; font-weight: 550; color: var(--muted); letter-spacing: 0; }
+
+/* vacant seats, under the result count */
+.vacancy-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 6px 0 10px;
+  font-size: 13px; color: var(--ink-2); line-height: 1.45;
+}
+.vacancy-head { font-weight: 650; color: var(--ink); }
+.vacancy { display: inline-flex; align-items: center; gap: 8px; }
+.vacancy a { font-weight: 600; }
+
+/* ------------------------------------------------------------------------------- profile */
+/* the seat badge sits in the chip row, so it takes the chips' height and shape */
+.profile-tags .seat-tag { height: auto; min-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+.profile-tags .nonvoting { min-height: 28px; padding: 0 12px; font-size: 11px; }
+
+/* why a House record covers fewer roll calls (non-voting members, the Speaker), under the numbers */
+.kpi-note {
+  position: relative; margin-top: 14px; max-width: 920px; padding: 11px 15px 11px 38px;
+  border-radius: var(--radius-sm); border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05);
+  font-size: 13.5px; line-height: 1.5; color: var(--ink-2);
+}
+.kpi-note::before { /* a small "i" mark, decoration only: its empty alternative text keeps screen readers from reading "i" */
+  content: "i"; content: "i" / ""; position: absolute; left: 13px; top: 12px; width: 16px; height: 16px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 10.5px; font-weight: 750; font-style: italic;
+  font-family: Georgia, serif; color: var(--ink); border: 1px solid var(--border-strong);
+}
+
+/* 430-odd representatives in one swarm: thinner separators keep the small dots legible */
+.house-strip .chart .dot-mark { stroke-width: 1.1; }
+.house-strip .chart .dot-mark.highlight { stroke-width: 2.5; }
+.strip-note { margin-top: 6px; }
+
+/* the on-this-page jumps (and "See all", the topic table) move keyboard focus to the section's heading,
+   which takes focus from script only (tabindex -1): no ring around a heading, as on <main> after a page change */
+.anchor-section h2[tabindex="-1"]:focus { outline: none; }
+
+/* ------------------------------------------------------------------------------- compare */
+.stack > .cmp-notes { margin-top: 14px; }
+.cmp-notes { display: grid; gap: 6px; }
+.cmp-caveat { color: var(--ink-2); }
+
+/* ------------------------------------------------------------------------------- phones (keep last) */
+@media (max-width: 640px) {
+  .place-filter { flex: 1 1 100%; } /* as wide as the search box above it */
+  .seat-cell .seat-tag { min-width: 54px; }
+  .vacancy-note { gap: 6px 12px; }
+  .cmp-suggest .item { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .cmp-suggest .item .muted { padding-left: 14px; font-size: 12.5px; }
+  .kpi-note { font-size: 13px; padding: 10px 12px 10px 34px; }
+  .kpi-note::before { left: 10px; top: 11px; }
+  .profile-tags .seat-tag { min-height: 26px; padding: 0 10px; font-size: 12.5px; }
+}

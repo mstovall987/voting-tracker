@@ -1,0 +1,116 @@
+/* ==========================================================================================
+   Votes and bills: House rules for the votes list, vote, bill, legislation and topic pages.
+   Loaded after app.css, chambers.css and views.css. Scope any rule that touches an existing
+   class under main[data-chamber="house"] (or use a new class) so the Senate never changes; never
+   redefine the shared classes in chambers.css (.seat-tag, .fill-V, .bg-V, .ring-V, .nonvoting).
+   End this file with its own @media (max-width: 640px) block.
+   ========================================================================================== */
+
+/* ---- House votes and legislation lists: rule titles name every measure the rule covers (up to
+   1,955 characters), so row titles stop at three lines; the vote and bill pages have the whole title.
+   In both chambers, any list title over 240 characters also stops at three lines (ui.js rowTitle adds
+   .long-title): a Senate en-bloc vote names every nominee, up to 11,000 characters. */
+.vote-list-clamp .row-title,
+.bill-list-clamp .row-title,
+.row-title.long-title {
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* A latest action or timeline entry with an unbroken run of characters (an address) wraps instead of
+   pushing the page sideways on a phone. */
+.bill-list-clamp .row-action,
+main[data-chamber="house"] .timeline li { overflow-wrap: anywhere; }
+
+/* ---- vote and bill pages: a House rule's full title, or the nominations a Senate vote took up en
+   bloc (vote.js, one per line), folded under a short headline */
+.rule-title { margin-top: 10px; max-width: 900px; }
+.rule-title > summary {
+  width: fit-content; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted);
+  padding: 2px 0; /* a 24px tap target */
+  list-style-position: inside; transition: color 0.15s;
+}
+.rule-title > summary:hover { color: var(--ink); }
+.rule-title p { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.nominee-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.nominee-list li + li { margin-top: 6px; }
+
+/* ---- House vote page: every member's position (vote.js roster). One section per position,
+   split into party groups (details) whose names flow in columns; large groups start folded. */
+.roster [hidden] { display: none !important; }
+.roster-tools { margin-bottom: 4px; }
+.roster-status { min-height: 0; }
+.roster-status:empty { margin: 0; }
+.roster-pos { margin-top: 26px; }
+.roster-pos:first-of-type { margin-top: 20px; }
+.roster-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px;
+  padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border-strong);
+}
+.roster-head h3 { display: inline-flex; align-items: center; gap: 12px; }
+.roster-total { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.roster-head p { font-size: 13px; color: var(--muted); line-height: 1.4; }
+
+.roster-party > summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 40px;
+  padding: 7px 12px; margin: 2px -12px 0; border-radius: 12px;
+  font-size: 14px; font-weight: 650; letter-spacing: -0.01em; transition: background 0.15s;
+}
+.roster-party > summary::-webkit-details-marker { display: none; }
+.roster-party > summary::before { /* chevron: right when folded, down when open */
+  content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 2px;
+  border-right: 1.75px solid var(--muted); border-bottom: 1.75px solid var(--muted);
+  transform: rotate(-45deg); transition: transform 0.2s var(--ease);
+}
+.roster-party[open] > summary::before { transform: rotate(45deg) translate(-2px, -1px); }
+.roster-party > summary:hover { background: var(--surface-2); }
+.roster-party > summary:hover::before { border-color: var(--ink); }
+.roster-count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.roster-names {
+  list-style: none; margin: 2px 0 10px; padding: 0 0 0 25px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); column-gap: 30px;
+  font-size: 13.5px;
+}
+.roster-names li {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.roster-names a {
+  display: inline-flex; align-items: center; min-height: 24px; min-width: 0;
+  font-weight: 550; text-decoration: none; letter-spacing: -0.005em;
+}
+.roster-names a:hover { text-decoration: underline; }
+.roster-names .party-tag { margin-left: auto; }
+.roster-names .seat-tag { min-width: 62px; } /* one width for every code up to "WY-AL", so the party letters line up */
+.roster-names .nonvoting { flex: none; font-size: 9.5px; padding: 0 6px; }
+
+/* ---- bill page: the button under a long cosponsor list */
+.cosponsors-more { margin-top: 14px; }
+
+/* ---- bill page: a House vote taken before the Senate amended the bill names the title the House
+   voted on (bill.js votesCard, v.vt), on a line under the vote's date and question */
+.row-note { font-size: 13px; color: var(--ink-2); margin-top: 6px; line-height: 1.45; }
+
+/* ---- bill page: "Show the full summary" hands keyboard focus to the summary it opens (bill.js); the
+   ring stands clear of the text, inside the card's padding */
+.summary-text:focus-visible { outline-offset: 8px; border-radius: 10px; }
+
+/* ---- bill page: related bills (bill.js relatedLink). No row widens the list past its card: each is
+   one sentence that wraps (label, title, relationship); a bill's label never breaks, and an unbroken
+   run of characters (a long code or address) breaks anywhere. A very long title (a House rule lists
+   every bill it covers) goes below the label and relationship, in at most three lines. */
+.related-list { grid-template-columns: minmax(0, 1fr); }
+.related-list > li { display: block; overflow-wrap: anywhere; }
+.related-list > li a { white-space: nowrap; }
+.related-list:has(> li.related-long) { gap: 12px; }
+.related-long .related-title {
+  margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--ink-2);
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ------------------------------------------------------------------------------- phones (keep last) */
+@media (max-width: 640px) {
+  .roster-tools .btn { width: 100%; justify-content: center; }
+  .roster-total { font-size: 19px; }
+  .roster-names { grid-template-columns: minmax(0, 1fr); padding-left: 0; }
+}

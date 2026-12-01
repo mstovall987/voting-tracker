@@ -1,14 +1,15 @@
-# Keeps the public site current: twice an hour GitHub downloads the newest votes and bills, rebuilds
-# the site's data and republishes it to GitHub Pages. Nothing runs on your own computer.
+# Keeps the public site current: on a schedule GitHub downloads the newest votes and bills for both
+# chambers, rebuilds the site's data and republishes it to GitHub Pages. Nothing runs on your own
+# computer. The schedule asks for two runs an hour; GitHub usually starts about one an hour.
 # One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 name: Update data and publish site
 
 on:
   schedule:
-    - cron: "17,47 * * * *"   # twice an hour; GitHub sometimes starts scheduled runs a few minutes late
+    - cron: "17,47 * * * *"   # GitHub often starts scheduled runs late and skips some
   workflow_dispatch:           # adds a "Run workflow" button on the Actions tab
   push:
-    branches: [main]
+    branches: [master]
 
 permissions:
   contents: read
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -34,15 +35,28 @@ jobs:
         id: day
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
+      # The cache holds data/ (raw downloads + database, about 180 MB with both chambers). A cache
+      # entry can't be overwritten, so only the first successful run of each day saves one (a run
+      # that exits 2 counts: the database records which downloaded files its data was built from, so
+      # a file downloaded but not yet loaded is still loaded later). "v2" is the two-chamber layout:
+      # older Senate-only caches are still used as a starting point, and the pipeline re-processes
+      # them once because its PARSER_VERSION changed.
       - name: Reuse earlier downloads so only new data is fetched
         uses: actions/cache@v4
         with:
           path: data
-          key: tracker-data-${{ steps.day.outputs.day }}
-          restore-keys: tracker-data-
+          key: tracker-data-v2-${{ steps.day.outputs.day }}
+          restore-keys: |
+            tracker-data-v2-
+            tracker-data-
 
+      # Exit status 2: a source failed, but the site data was rebuilt from the last good database, so
+      # it is published (the failure shows as an error on the run's page). Exit status 1: an export
+      # failed; nothing is published and the last good deployment stays online.
       - name: Download new votes and bills, rebuild the site data
-        run: python -m pipeline update
+        env:
+          TRACKER_CONGRESS: "119"   # moving to the 120th is deliberate: see "The Congress rollover" in README.md
+        run: python -m pipeline update || [ $? -eq 2 ]
 
       - uses: actions/upload-pages-artifact@v3
         with:

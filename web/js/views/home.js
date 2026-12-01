@@ -1,35 +1,138 @@
-// Senate home: a dark "stage" (headline, search, seat chart, headline numbers, live ticker),
-// then the state explorer, the votes that mattered, and what's moving.
+// Overview pages. The Senate's lives here: a dark "stage" (headline, search, seat chart, headline
+// numbers, live ticker), then the state explorer, the votes that mattered, and what's moving. The
+// House's lives in house-home.js, which reuses the shared parts exported below (ticker, section
+// titles, the laws card, the state-picker helpers). The router calls render / isMounted / selectState
+// with the chamber key.
 
 import { senate, senatorsById } from '../data.js';
 import {
-  h, avatar, partyTag, PARTY_NAME, STATE_NAMES, fmtDate, num, pctText, statTile, billRow, voteRow,
-  senatorHref, timeAgo, topicTag, topicList, animateCounts, voteTitle,
+  h, s, avatar, partyTag, PARTY_NAME, STATE_NAMES, PLACE_NAMES, fmtDate, num, pctText, statTile, billRow, voteRow,
+  senatorHref, billHref, voteHref, timeAgo, topicTag, topicList, animateCounts, voteTitle, sponsorLine, plural,
+  commitOnPick, rowTitle,
 } from '../ui.js';
+import { CHAMBERS, TERRITORY_NAMES } from '../chambers.js';
 import { drawSenateMap } from '../map.js';
 import { legend, hemicycle, sparkline } from '../charts.js';
 import { searchBox } from '../search.js';
 
-let mounted = null; // { root, select(code, opts) }
+let mounted = null; // the Senate overview on screen: { root, select(code, opts) }
+let houseView = null; // views/house-home.js, loaded the first time a House overview opens
 
-export function isMounted() {
+/** Whether the chamber's overview is on screen (the router then only moves the map selection). */
+export function isMounted(key = 'senate') {
+  if (key === 'house') return Boolean(houseView?.isMounted());
   return Boolean(mounted && mounted.root.isConnected);
 }
 
-export function selectState(code) {
+export function selectState(code, key = 'senate') {
+  if (key === 'house') {
+    houseView?.selectState(code);
+    return;
+  }
   mounted?.select(code, { scroll: true });
+}
+
+/** The overview for a chamber, optionally opened on a state ("CA") or another place ("DC"). */
+export async function render(stateCode, key = 'senate') {
+  if (key === 'house') {
+    // Loaded on demand: Senate pages never download it, and it can import the shared parts
+    // below without a static import cycle.
+    houseView = houseView || await import('./house-home.js');
+    return houseView.render(stateCode);
+  }
+  return renderSenate(stateCode);
 }
 
 const today = new Date().toISOString().slice(0, 10);
 const IDEO_FALLBACK = { D: -0.35, I: -0.3, R: 0.5 }; // only if a senator has no score yet
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/**
+ * Shows a state picked elsewhere (on the map, a chip, the address) in an overview's "Choose a state"
+ * select. Once commitOnPick (ui.js) is wired, its setPicked also records the state as the select's
+ * last pick, so choosing any other state there commits as usual.
+ */
+export function syncPick(select, value) {
+  if (select.setPicked) select.setPicked(value);
+  else select.value = value; // the first state shown, before commitOnPick is wired
+}
+
+/**
+ * Whether a pick in an overview's state select brings the state's panel into view: only a pick from
+ * the open list on a touch screen, where the panel opens below the map, out of sight. Otherwise the
+ * select keeps focus and stays where it is, since a keyboard user is still in it.
+ */
+export const touchPick = (how) => how === 'pointer' && matchMedia('(pointer: coarse)').matches;
+
+/**
+ * How an overview (either chamber) follows a pick that redraws its state panel. Called before the redraw,
+ * which takes a focused chip in the panel away with it. Returns:
+ * - keyed: the pick came from the keyboard: the focused element matches :focus-visible (a click or a tap
+ *   does not set it). A focused text box always matches, so a pick from the search box's list counts as
+ *   keyed however it was made: focus goes on to the panel's heading, which also closes a phone's keyboard;
+ * - lost: focus is in the panel (a chip there; a link, then Back), so the redraw would drop it to the page;
+ * - heading: move focus to the new panel's heading (focusPanelHeading): when it was lost, or for a keyboard
+ *   pick made away from the map column (a vacant seat in the House's seat chart), whose panel is brought
+ *   into view: focus goes with it, so the next Tab carries on in the panel;
+ * - scroll: bring the panel into view if it is off screen (below the map on narrow screens), as for a pick
+ *   with the mouse or touch. Not for a keyboard pick in the map column (the map, the chips and table under
+ *   it), which keeps its focus and the view, like the select: the next Tab goes on from the pick. The
+ *   select keeps focus and stays where it is too, except for a touch-screen pick from its list (touchPick).
+ * The first draw (`scroll` false) does neither.
+ */
+export function pickFollow(mapCol, panel, { scroll, fromSelect }) {
+  const el = document.activeElement;
+  const keyed = Boolean(el) && el !== document.body && el.matches(':focus-visible');
+  const onMap = mapCol.contains(el);
+  const lost = panel.contains(el);
+  return {
+    keyed,
+    lost,
+    heading: lost || (scroll && !fromSelect && keyed && !onMap),
+    scroll: scroll && (fromSelect ? touchPick(fromSelect) : !(onMap && (keyed || el.tagName === 'SELECT'))),
+  };
+}
+
+/**
+ * Moves focus to an overview's state panel heading (the summary has none: its first line instead). It
+ * takes focus from script only (tabindex -1), so it shows no ring (chambers.css), as a profile's section
+ * headings do. The view stays put: the caller brings the panel into view when pickFollow says so.
+ */
+export function focusPanelHeading(panel) {
+  const heading = panel.querySelector('h2, .state-empty-title');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+/**
+ * Scrolls an overview opened on a state ("#/senate/state/CA") to its map card. The card is shown at
+ * once first: app.js's scroll reveal would otherwise still be sliding it up into place, and it would
+ * come to rest under the header.
+ */
+export function scrollToCard(card) {
+  card.style.transition = 'none';
+  card.classList.add('in');
+  card.scrollIntoView({ block: 'start' }); // lays the card out without its reveal offset first
+  card.style.removeProperty('transition');
+  if (!card.style.length) card.removeAttribute('style');
+}
+
+/**
+ * "term ends Jan 3, 2029". For a term already over: every regular term ends on Jan 3 with a Congress,
+ * so one of those means the page shows the final roster of a Congress that has ended; any other (an
+ * appointee's term that ran to a special election) means the member serves until the winner is sworn in.
+ */
 export function termText(x) {
   if (!x.current) return `left office ${fmtDate(x.left)}`;
-  if (x.termEnd && x.termEnd <= today) return 'serving until a successor is sworn in';
+  if (x.termEnd && x.termEnd <= today) {
+    return x.termEnd.endsWith('-01-03') ? `term ended ${fmtDate(x.termEnd)}` : 'serving until a successor is sworn in';
+  }
   return `term ends ${fmtDate(x.termEnd)}`;
 }
 
-function mini(label, value) {
+/** One of the small figures on a member card: value over label. */
+export function mini(label, value) {
   return h('span', { class: 'mini-stat' }, h('span', { class: 'v' }, value), h('span', { class: 'l' }, label));
 }
 
@@ -47,7 +150,7 @@ export function senatorCard(x) {
       h('div', { class: 'mini-stats' },
         mini('Missed votes', pctText(x.stats.missedPct)),
         mini('Party unity', pctText(x.stats.unity)),
-        mini('Bills sponsored', num(x.stats.sponsored)),
+        mini('Bills & resolutions', num(x.stats.sponsored)), // sponsored, resolutions included (as on the profile)
         mini('Became law', num(x.stats.enacted)))));
 }
 
@@ -67,27 +170,103 @@ function seatCard(x) {
         h('span', null, h('b', null, pctText(x.stats.missedPct, 1)), ' missed'))));
 }
 
-/** A slow, endless crawl of the latest roll calls (pauses on hover; static if motion is reduced). */
-function ticker(votesData) {
-  const items = () => votesData.votes.slice(-14).reverse().map((v) => h('a', { class: 'tick-item', href: `#/senate/vote/${v.id}` },
+const TICKER_PAUSED = 'vt-ticker-paused'; // localStorage: "1" while the reader keeps the ticker paused
+
+/**
+ * A slow, endless crawl of a chamber's latest roll calls, each linking to its own vote page. The
+ * button beside the label pauses it, and this device remembers that; it also stops under the pointer.
+ * While one of its links has keyboard focus the strip stands at its start (app.css), so the browser
+ * can scroll each focused link into view. With reduced motion it is a still strip, without the button.
+ */
+export function ticker(votesData) {
+  const items = () => votesData.votes.slice(-14).reverse().map((v) => h('a', { class: 'tick-item', href: voteHref(v.id) },
     h('span', { class: 'tick-res', 'aria-hidden': 'true' }, v.ok === 1 ? '✓' : v.ok === 0 ? '✕' : '•'),
     h('span', { class: 'visually-hidden' }, v.ok === 1 ? 'Passed: ' : v.ok === 0 ? 'Failed: ' : ''),
     h('span', null, clip(voteTitle(v, votesData.bills), 72)),
     h('span', { class: 'tick-tally' }, `${v.t[0]}–${v.t[1]}`)));
   const copy = h('div', { class: 'ticker-group', 'aria-hidden': 'true' }, items());
   copy.querySelectorAll('a').forEach((a) => a.setAttribute('tabindex', '-1'));
-  return h('div', { class: 'ticker' },
-    h('span', { class: 'ticker-label' }, 'Latest votes'),
-    h('div', { class: 'ticker-viewport' },
-      h('div', { class: 'ticker-track' }, h('div', { class: 'ticker-group' }, items()), copy)));
+  const viewport = h('div', { class: 'ticker-viewport' },
+    h('div', { class: 'ticker-track' }, h('div', { class: 'ticker-group' }, items()), copy));
+  let paused = false;
+  try { paused = localStorage.getItem(TICKER_PAUSED) === '1'; } catch { /* storage unavailable: it runs */ }
+  // A toggle: its name stays "Pause latest votes" and aria-pressed says whether it is paused; the icon
+  // shows what a press does (pause, or play again).
+  const toggle = h('button', { class: 'ticker-toggle', type: 'button', 'aria-label': 'Pause latest votes', 'aria-pressed': String(paused) },
+    s('svg', { viewBox: '0 0 10 10', 'aria-hidden': 'true' },
+      s('path', { class: 'i-pause', d: 'M2.3 1.5h1.9v7H2.3zM5.8 1.5h1.9v7H5.8z' }),
+      s('path', { class: 'i-play', d: 'M2.8 1.4v7.2L8.6 5z' })));
+  const box = h('div', { class: paused ? 'ticker paused' : 'ticker' },
+    h('span', { class: 'ticker-label' }, 'Latest votes'), toggle, viewport);
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    toggle.setAttribute('aria-pressed', String(paused));
+    box.classList.toggle('paused', paused);
+    try {
+      if (paused) localStorage.setItem(TICKER_PAUSED, '1'); else localStorage.removeItem(TICKER_PAUSED);
+    } catch { /* not remembered: it still pauses on this page */ }
+  });
+  // A link that takes focus is brought wholly into view (or, wider than the strip on a phone, from its
+  // start): the browser only scrolls to one that is out of view altogether, and would leave a
+  // half-shown one cut off at the edge. Once focus leaves the strip, it runs from its start again.
+  viewport.addEventListener('focusin', (e) => {
+    const wide = e.target.offsetWidth > viewport.clientWidth;
+    e.target.scrollIntoView({ block: 'nearest', inline: wide ? 'start' : 'nearest' });
+  });
+  viewport.addEventListener('focusout', (e) => { if (!viewport.contains(e.relatedTarget)) viewport.scrollLeft = 0; });
+  return box;
 }
 
-function sectionHead(title, accent, lede, link) {
+/** Editorial section title: "Title, *accent.*", an optional lede and an optional [label, href] link. */
+export function sectionHead(title, accent, lede, link) {
   return h('div', { class: 'section-head' },
     h('div', null,
       h('h2', { class: 'display' }, title, ' ', h('em', null, accent)),
       lede ? h('p', null, lede) : null),
     link ? h('a', { class: 'more-link', href: link[1] }, link[0]) : null);
+}
+
+/**
+ * "Signed into law": the newest laws, by the date they were signed, and how many there are. Every
+ * law passed both chambers, so both overviews list all of them (recent.laws); key is the chamber
+ * whose pages the rows link to.
+ */
+export function lawsCard(laws, byId, key = 'senate') {
+  const lawRow = (b) => h('article', { class: 'row law-row' },
+    h('div', { class: 'row-main' },
+      // .compact stops every title here at three lines; rowTitle gives a long one its whole text as a tooltip
+      rowTitle(billHref(b.id, key), h('span', { class: 'bill-label' }, b.label), ' ', b.title),
+      h('div', { class: 'row-meta' }, [
+        `Signed ${fmtDate(b.sd)}`,
+        sponsorLine(b, byId, key),
+        b.cc ? plural(b.cc, 'cosponsor') : null,
+        b.tp ? topicTag(b.tp, { chamber: key }) : null,
+      ].filter(Boolean).flatMap((m, i) => (i ? [' · ', m] : [m])))),
+    b.law ? h('div', { class: 'row-side' }, h('span', { class: 'pill status-law', title: `Public law ${b.law}` }, b.law)) : null);
+  const lede = laws.length > 1
+    ? `The newest of the ${num(laws.length)} bills that became law this Congress, by the date they were signed.`
+    : laws.length === 1 ? 'The one bill that has become law this Congress.' : 'The newest laws, by the date they were signed.';
+  return h('section', { class: 'card laws-card' },
+    h('div', { class: 'card-head' },
+      h('div', null, h('h2', null, 'Signed into law'), h('p', null, lede)),
+      h('a', { class: 'more-link', href: `${(CHAMBERS[key] || CHAMBERS.senate).base}/legislation/laws` }, 'All laws →')),
+    laws.length
+      ? h('div', { class: 'rows compact laws-grid' }, laws.slice(0, 6).map(lawRow))
+      : h('p', { class: 'empty' }, 'No bills have become law yet this Congress.'));
+}
+
+/** The Senate panel for DC or a territory: a note that it has no senators, pointing to its House member. */
+function noSenatorsNote(code) {
+  const name = PLACE_NAMES[code];
+  const many = /Islands$/.test(name); // "The U.S. Virgin Islands have …"
+  const the = code === 'DC' || many ? 'The ' : '';
+  const member = code === 'PR' ? 'Resident Commissioner' : 'delegate';
+  return h('div', { class: 'state-empty no-senators-note' },
+    h('div', { class: 'eyebrow' }, 'No senators'),
+    h('h2', null, name),
+    h('p', { class: 'state-empty-title' },
+      `${the}${name} ${many ? 'have' : 'has'} no senators. ${many ? 'Their' : 'Its'} non-voting ${member} serves in the House.`),
+    h('a', { class: 'btn', href: `${CHAMBERS.house.base}/state/${code}` }, `Meet the ${member} →`));
 }
 
 function heroStage(meta, senators, current, kpis, votesData) {
@@ -114,7 +293,12 @@ function heroStage(meta, senators, current, kpis, votesData) {
         center: { small: majority, big: `${Math.max(rSide, dSide)}–${Math.min(rSide, dSide)}` },
         card: seatCard,
         onPick: (id) => { location.hash = senatorHref(id); },
+        keyboard: true, // invisible until a seat is focused
+        seatLabel: (x) => `${x.name}, ${PARTY_NAME[x.party]}, ${STATE_NAMES[x.state]}`,
       }),
+      // Phones show the chart's small centre line here instead (chambers.css): inside the arc it would
+      // be too small to read. Screen readers still read it in the chart, before the seats.
+      h('p', { class: 'hemi-sub-note', 'aria-hidden': 'true' }, h('span', null, majority)),
       h('div', { class: 'hero-legend' },
         h('span', null, h('span', { class: 'dot party-D', 'aria-hidden': 'true' }), h('b', null, String(d)), 'Democrats'),
         i ? h('span', null, h('span', { class: 'dot party-I', 'aria-hidden': 'true' }), h('b', null, String(i)), i === 1 ? 'Independent' : 'Independents') : null,
@@ -126,7 +310,7 @@ function heroStage(meta, senators, current, kpis, votesData) {
     ticker(votesData));
 }
 
-export async function render(stateCode) {
+async function renderSenate(stateCode) {
   const [meta, senators, votesData, recent, byId] = await Promise.all([
     senate.meta(), senate.senators(), senate.votes(), senate.recent(), senatorsById(),
   ]);
@@ -172,25 +356,33 @@ export async function render(stateCode) {
     h('option', { value: '' }, 'Choose a state…'),
     Object.entries(STATE_NAMES).map(([abbr, name]) => h('option', { value: abbr }, name)));
   const go = (code) => { location.hash = code ? `#/senate/state/${code}` : '#/senate'; };
-  select.addEventListener('change', () => go(select.value));
+  let viaSelect = false; // how the next state shown was picked in the select (commitOnPick, below), or false
   const panel = h('div', { class: 'state-panel', 'aria-live': 'polite' });
-  const mapCard = h('section', { class: 'card map-card', id: 'states' },
-    h('div', { class: 'map-col' },
-      h('div', { class: 'card-head' },
-        h('div', null, h('h2', null, 'The map'), h('p', null, 'Each state is split into its two seats, colored by party.')),
-        select),
-      mapBox,
-      h('div', { class: 'map-foot' },
-        legend([['bg-D', 'Democrat'], ['bg-R', 'Republican'], ['bg-I', 'Independent']]),
-        h('a', { class: 'more-link', href: '#/senate/senators' }, `All ${current.length} senators →`))),
-    panel);
+  const mapCol = h('div', { class: 'map-col' },
+    h('div', { class: 'card-head' },
+      h('div', null, h('h2', null, 'The map'), h('p', null, 'Each state is split into its two seats, colored by party.')),
+      select),
+    mapBox,
+    h('div', { class: 'map-foot' },
+      legend([['bg-D', 'Democrat'], ['bg-R', 'Republican'], ['bg-I', 'Independent']]),
+      h('a', { class: 'more-link', href: '#/senate/senators' }, `All ${current.length} senators →`)));
+  const mapCard = h('section', { class: 'card map-card', id: 'states' }, mapCol, panel);
 
   let mapApi = null;
   let selected = null;
   function showState(code, { scroll = false } = {}) {
+    const fromSelect = viaSelect;
+    viaSelect = false;
+    const follow = pickFollow(mapCol, panel, { scroll, fromSelect }); // before the panel is redrawn
     selected = code && seatsByState.has(code) ? code : null;
-    select.value = selected || '';
+    syncPick(select, selected || '');
     mapApi?.select(selected);
+    if (!selected && TERRITORY_NAMES[code]) { // DC and the territories have no senators
+      panel.replaceChildren(noSenatorsNote(code));
+      document.title = `${PLACE_NAMES[code]} · Voting Tracker`;
+      if (follow.lost) focusPanelHeading(panel);
+      return;
+    }
     if (!selected) {
       const delegations = [...seatsByState.entries()];
       const split = delegations.filter(([, seats]) => new Set(seats.map((x) => x.party)).size > 1).map(([abbr]) => abbr).sort();
@@ -214,6 +406,7 @@ export async function render(stateCode) {
           h('span', { class: 'muted' }, 'States with one senator from each party:'),
           h('div', { class: 'chips' }, split.map((abbr) => h('a', { class: 'chip', href: `#/senate/state/${abbr}` }, STATE_NAMES[abbr])))) : null));
       document.title = 'U.S. Senate · Voting Tracker';
+      if (follow.lost) focusPanelHeading(panel);
       return;
     }
     document.title = `${STATE_NAMES[selected]} senators · Voting Tracker`;
@@ -225,13 +418,27 @@ export async function render(stateCode) {
       former.length ? h('p', { class: 'former' }, 'Also served this Congress: ',
         former.flatMap((x, k) => [k ? ', ' : '', h('a', { href: senatorHref(x.id) }, x.name), ` (${x.party}, until ${fmtDate(x.left)})`])) : null,
     ].filter(Boolean));
-    if (scroll) {
+    if (follow.heading) focusPanelHeading(panel);
+    if (follow.scroll) { // pickFollow says when
       const box = panel.getBoundingClientRect();
-      if (box.top < 70 || box.bottom > window.innerHeight) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // The least scroll that shows the panel. A keyboard user's focus on its heading must show too, which
+      // 'nearest' would leave above the screen for a panel taller than the screen whose top is above it.
+      const top = follow.heading && follow.keyed && box.top < 70;
+      if (box.top < 70 || box.bottom > window.innerHeight) {
+        panel.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: top ? 'start' : 'nearest' });
+      }
     }
   }
   showState(stateCode);
-  if (stateCode) requestAnimationFrame(() => mapCard.scrollIntoView({ block: 'start' }));
+  // Arrow keys and type-ahead step through the closed select one state at a time: it opens the state
+  // once the reader pauses, presses Enter or moves on (ui.js commitOnPick); a pick from its list opens
+  // at once. Wired after the first showState, which is the pick it starts from.
+  commitOnPick(select, (code, { how }) => {
+    if (code === (selected || '')) return; // already shown
+    viaSelect = how;
+    go(code);
+  });
+  if (stateCode) requestAnimationFrame(() => scrollToCard(mapCard));
 
   drawSenateMap(mapBox, { seatsByState, onSelect: go })
     .then((api) => { mapApi = api; api.select(selected); })
@@ -266,8 +473,9 @@ export async function render(stateCode) {
     heroStage(meta, senators, current, kpis, votesData),
     sectionHead('Your senators,', 'state by state.', 'Every state is split into its two seats. Pick one to see who represents it, how they vote and what they write.', null),
     mapCard,
-    sectionHead('The votes', 'that mattered.', 'Laws, budget fights, cabinet confirmations and the closest calls, plus everything else on the floor.', ['All floor votes →', '#/senate/votes']),
+    sectionHead('The votes', 'that mattered.', 'Budget fights, cabinet confirmations and the closest calls, everything else on the floor, and the bills that became law.', ['All floor votes →', '#/senate/votes']),
     h('div', { class: 'grid-2-even' }, keyCard, votesCard),
+    lawsCard(recent.laws, byId, 'senate'), // newest first; every law passed the Senate, wherever it started
     sectionHead('What’s', 'moving.', 'The newest bills and resolutions, and every topic the Senate is working on.', ['All legislation →', '#/senate/legislation']),
     h('div', { class: 'grid-2-even' }, billsCard, topicsCard));
   mounted = { root, select: showState };

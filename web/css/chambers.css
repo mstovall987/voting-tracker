@@ -1,0 +1,183 @@
+/* ==========================================================================================
+   Chambers: shared House classes, defined once here (district badges, vacant seats, non-voting
+   members). Loaded after app.css; views.css loads after this file and never redefines them.
+   Rules that touch existing classes are scoped (a new class or main[data-chamber="house"]),
+   so nothing here changes the Senate, except the rules marked as shared (the seat chart, or
+   hemicycle, and the state panel's focus target), which both overviews use. Phone rules go in
+   this file's own block at the end.
+   ========================================================================================== */
+
+/* district badge: "CA-12", "AK-AL", "DC". Ink text; add app.css's tint-D/R/I class (it sets --tint)
+   for a light party wash, or tint-V for a vacant seat. No tabular figures: in Inter they also widen
+   the hyphen to a figure's width ("CA - 12"); lists that line badges up give them one width instead. */
+.seat-tag {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 44px; height: 22px; padding: 0 7px; border-radius: 7px;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--border-strong);
+  font-size: 11.5px; font-weight: 700; line-height: 1; letter-spacing: 0.02em;
+  white-space: nowrap; text-decoration: none;
+}
+a.seat-tag:hover { border-color: var(--ink-2); }
+.seat-tag.tint-D, .seat-tag.tint-R, .seat-tag.tint-I {
+  background: color-mix(in srgb, var(--tint) 14%, var(--surface)); border-color: color-mix(in srgb, var(--tint) 36%, transparent);
+}
+.seat-tag.tint-V { background: transparent; border-style: dashed; color: var(--ink-2); }
+
+/* vacant seat: hollow, dashed and neutral (a vacancy never takes a party color).
+   SVG marks use fill-V; HTML swatches, dots and bar segments use bg-V; avatars use ring-V. */
+.fill-V,
+.chart .fill-V, .hemi .fill-V, .us-map .fill-V {
+  fill: transparent; stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 2.2 1.8;
+}
+.bg-V, .dot.party-V { background: transparent; border: 1.5px dashed var(--muted); }
+.avatar.ring-V {
+  --ring: transparent; background: transparent; color: var(--muted);
+  box-shadow: none; border: 2px dashed var(--muted);
+}
+
+/* label for the six non-voting members (five delegates and the resident commissioner) */
+.nonvoting {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--ink-2); background: transparent;
+  font-size: 10.5px; font-weight: 650; line-height: 1.6; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------------- seat chart (hemicycle) */
+/* Shared by both overviews, except the .hemi-house rules. */
+/* keyboard focus on a seat: it takes the hover ring (.on) and the card, so no box outline */
+.hemi .seat:focus { outline: none; }
+/* a quicker sweep when the chart sets --stagger (the House's 435 seats); none with reduced motion */
+.hemi.has-stagger .seat { animation-delay: calc(var(--i) * var(--stagger) + 220ms); }
+/* the House: a smaller headline number inside the smaller inner radius, and a third line */
+.hemi.hemi-house .center-big { font-size: 46px; }
+.hemi.hemi-house .center-sub { font-size: 12.5px; letter-spacing: 0.005em; }
+.hemi.hemi-house .rings path:first-child { stroke: color-mix(in srgb, var(--ink) 6%, transparent); stroke-dasharray: 2 6; } /* its one (outer) ring */
+.hemi .seat.fill-V { stroke-width: 1.6; stroke-dasharray: 2.6 2; }
+/* the small centre lines again as page text, for phones (see the phone block) */
+.hemi-sub-note { display: none; }
+
+/* ------------------------------------------------------------------------------- House map */
+.house-map .state-shape { fill: var(--surface-3); stroke: var(--surface); stroke-width: 1; vector-effect: non-scaling-stroke; transition: fill 0.2s; }
+.house-map .state:hover .state-shape, .house-map .state:focus-visible .state-shape { fill: color-mix(in srgb, var(--ink) 10%, var(--surface-3)); }
+.house-map .state.selected .state-shape { fill: color-mix(in srgb, var(--ink) 14%, var(--surface-3)); }
+.house-map .box-bg { fill: var(--surface-3); transition: fill 0.2s; }
+.house-map .chiclet:hover .box-bg, .house-map .chiclet:focus-visible .box-bg, .house-map .chiclet.selected .box-bg { fill: color-mix(in srgb, var(--ink) 12%, var(--surface-3)); }
+.house-map .fill-V { fill: var(--surface); stroke-width: 1.6; stroke-dasharray: 2.2 1.4; } /* an open seat reads as a hole */
+/* a member's dot gets a thin rim, its party color mixed with ink (darker in light mode, lighter in
+   dark mode), so every dot stands out at least 3:1 from the state's fill, selected or not */
+.house-map .seat-dot:not(.fill-V):not(.nonvoting-dot) { stroke-width: 1; vector-effect: non-scaling-stroke; }
+.house-map .seat-dot.fill-D:not(.nonvoting-dot) { stroke: color-mix(in srgb, var(--party-D) 55%, var(--ink)); }
+.house-map .seat-dot.fill-R:not(.nonvoting-dot) { stroke: color-mix(in srgb, var(--party-R) 55%, var(--ink)); }
+.house-map .seat-dot.fill-I:not(.nonvoting-dot) { stroke: color-mix(in srgb, var(--party-I) 55%, var(--ink)); }
+/* the same rim inside the legend's party dots and the state panel's split line, so each stands out at
+   least 3:1 from the card too (an Independent's fill alone is 2.2:1 on white) */
+.house-map-card .legend .dot.bg-D, .house-split .dot.party-D { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--party-D) 55%, var(--ink)); }
+.house-map-card .legend .dot.bg-R, .house-split .dot.party-R { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--party-R) 55%, var(--ink)); }
+.house-map-card .legend .dot.bg-I, .house-split .dot.party-I { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--party-I) 55%, var(--ink)); }
+/* DC's delegate: a seat that cannot vote on passage, drawn as a lighter dot ringed in party color */
+.house-map .nonvoting-dot { fill-opacity: 0.3; stroke-width: 1.4; }
+.house-map .nonvoting-dot.fill-D { stroke: var(--party-D); }
+.house-map .nonvoting-dot.fill-R { stroke: var(--party-R); }
+.house-map .nonvoting-dot.fill-I { stroke: var(--party-I); }
+.legend .nv-key { background: color-mix(in srgb, var(--ink-2) 28%, transparent); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.tooltip .tt-seat { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
+
+/* the non-voting places under the map */
+.nv-places { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; }
+.nv-label { font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.nv-places .chip { padding: 4px 11px; font-size: 12.5px; font-weight: 650; letter-spacing: 0.03em; }
+.nv-places .chip[aria-current] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+/* Beside a long delegation the map stays in view (clip, unlike hidden, keeps sticky working). Only
+   on screens tall enough to show the whole column, and not while its table is open. */
+.card.map-card.house-map-card { overflow: clip; }
+@media (min-width: 981px) and (min-height: 820px) {
+  .house-map-card .map-col { position: sticky; top: calc(var(--header-h, 62px) + 16px); align-self: start; }
+  .house-map-card .map-col:has(details[open]) { position: static; }
+}
+.house-map-card .map-foot .legend { flex: 1 1 300px; gap: 8px 16px; } /* wraps beside the list link */
+
+/* ------------------------------------------------------------------------------- state panel */
+/* Shared by both overviews: after a pick, keyboard focus may move to the panel's heading (home.js
+   focusPanelHeading), which takes focus from script only (tabindex -1): no ring, as on <main> after a
+   page change and on a profile's section headings (views.css). */
+.state-panel [tabindex="-1"]:focus { outline: none; }
+
+/* the House's */
+.house-split { display: grid; gap: 10px; margin: -6px 0 18px; }
+.split-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13.5px; color: var(--ink-2); }
+.split-total { font-size: 15px; font-weight: 650; color: var(--ink); letter-spacing: -0.01em; }
+.split-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.split-item b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.house-split .seg-bar { height: 8px; }
+.house-split .seg-bar > .bg-V { border-width: 1px; }
+
+.rep-filter { margin-bottom: 8px; }
+.rep-rows { display: grid; }
+.rep-rows:focus { outline: none; }
+.rep-row {
+  position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 12px;
+  min-height: 60px; padding: 9px 10px; margin: 0 -10px; border-radius: 14px; color: inherit; text-decoration: none;
+  transition: background 0.15s;
+}
+.rep-row + .rep-row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--border); transition: opacity 0.15s; }
+a.rep-row:hover { background: var(--surface-2); }
+a.rep-row:hover::before, a.rep-row:hover + .rep-row::before { opacity: 0; }
+.rep-row .seat-tag { width: 58px; min-width: 0; } /* one width, so names line up */
+.rep-text { min-width: 0; }
+.rep-name { display: block; font-size: 14.5px; font-weight: 650; line-height: 1.3; letter-spacing: -0.012em; }
+.rep-meta { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+/* "since 2013 · 98% unity · 1% missed": a narrow panel breaks the line only between facts. Each
+   fact's dot sits in the gap before it, so the one before a fact that starts a line is clipped.
+   Tabular figures only here: in Inter they also widen hyphens, as in a name like Cherfilus-McCormick. */
+.rep-facts { display: flex; flex-wrap: wrap; column-gap: 0.85em; overflow: hidden; font-variant-numeric: tabular-nums; }
+.rep-facts > span { position: relative; white-space: nowrap; }
+.rep-facts > span::before { content: "·"; content: "·" / ""; position: absolute; right: 100%; width: 0.85em; text-align: center; }
+.rep-row.vacant .rep-name { color: var(--ink-2); font-weight: 600; }
+.rep-row.vacant .rep-meta a { color: var(--ink-2); }
+.rep-list .btn.more { margin-top: 8px; }
+.rep-list .empty { padding: 12px 0; }
+.vacant-card { border-style: dashed; }
+.vacant-card:hover { transform: none; box-shadow: none; border-color: var(--border-strong); }
+.vacant-card .name .seat-tag { margin-left: 4px; vertical-align: 2px; }
+.rep-card .nonvoting { margin-top: 8px; }
+.nv-note { margin-top: 14px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.panel-link { margin-top: 16px; font-size: 13.5px; font-weight: 600; }
+.panel-link a { color: var(--ink-2); text-decoration: none; }
+.panel-link a:hover { color: var(--ink); text-decoration: underline; }
+.state-suggest .chips .seat-tag { height: 30px; padding: 0 11px; border-radius: 999px; }
+
+/* Senate panel for DC and the territories (no senators) */
+.no-senators-note h2 { margin-bottom: 0; }
+.no-senators-note .btn { justify-self: start; }
+
+@media (min-width: 641px) and (max-width: 980px) {
+  /* below the map the panel is wide: rows flow in two columns when they fit, each with its own rule */
+  .rep-rows { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: 20px; }
+  .rep-row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--border); transition: opacity 0.15s; }
+}
+
+/* ------------------------------------------------------------------------------- phones (keep last) */
+@media (max-width: 640px) {
+  /* The seat chart's small centre lines ("Republican majority"; the House's "2 vacant · 6 non-voting
+     members") would shrink to about 7px inside the arc, and are too long to enlarge there. They show
+     under the chart as page text instead (.hemi-sub-note, which screen readers skip) and stay in the
+     arc, transparent, where screen readers read them before the seats. The House's number drops to
+     the Senate's position. */
+  .hemi .center-small, .hemi .center-sub { fill: transparent; }
+  .hemi.hemi-house .center-big { transform: translateY(17px); }
+  .hemi-sub-note { display: block; margin-top: 4px; text-align: center; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
+  .hemi-sub-note span { display: block; }
+  .house-legend { row-gap: 8px; }
+  @media (max-width: 460px) { /* where the four items no longer fit one line (about 412px): two and two, not three and one */
+    .house-legend { max-width: 300px; margin-left: auto; margin-right: auto; }
+  }
+  .seat-tag { min-width: 40px; height: 20px; padding: 0 6px; font-size: 11px; }
+  .rep-row { gap: 10px; min-height: 56px; }
+  .rep-row .seat-tag { width: 52px; }
+  .house-map-wrap { margin-left: -8px; margin-right: -8px; }
+  .house-map .chiclet-label { font-size: 18px; } /* map units: about 6px on a phone */
+  .house-map .box-n { display: none; }
+  .house-map-card .table-view table.data th, .house-map-card .table-view table.data td { padding-left: 6px; padding-right: 6px; }
+  .state-suggest .chips .seat-tag { height: 28px; }
+}

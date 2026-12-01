@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS terms (
     phone        TEXT,
     office       TEXT,
     contact_form TEXT,
+    parties_json TEXT,                   -- party changes during the term (party_affiliations), JSON
     PRIMARY KEY (bioguide_id, chamber, start_date)
 );
 CREATE TABLE IF NOT EXISTS committees (
@@ -77,7 +78,9 @@ CREATE TABLE IF NOT EXISTS votes (
     question     TEXT,
     result       TEXT,
     description  TEXT,
-    category     TEXT,                   -- passage | nomination | amendment | cloture | procedural
+    category     TEXT,                   -- Senate: passage | nomination | amendment | cloture | impeachment
+                                         -- | procedural; House: passage | suspension | amendment | rule
+                                         -- | procedural | speaker (votes.classify)
     document     TEXT,                   -- e.g. 'HR1', 'PN1129'
     bill_id      TEXT,                   -- e.g. 'hr1-119' when the vote concerns a bill
     majority_req TEXT,
@@ -156,35 +159,84 @@ CREATE TABLE IF NOT EXISTS bill_subjects (
     subject TEXT NOT NULL,
     PRIMARY KEY (bill_id, subject)
 );
+CREATE TABLE IF NOT EXISTS amendment_votes ( -- roll calls on amendments, from BILLSTATUS <amendments>
+    vote_id     TEXT NOT NULL,               -- e.g. 'h119-1-82' (chamber, Congress, session, roll call)
+    bill_id     TEXT NOT NULL,               -- the measure the amendment would change
+    amendment   TEXT NOT NULL,               -- e.g. 'H.Amdt. 15'
+    purpose     TEXT,                        -- "Amendment sought to ..."
+    description TEXT,                        -- "An amendment numbered 6 printed in House Report ... to ..."
+    PRIMARY KEY (vote_id, bill_id, amendment)
+);
+CREATE TABLE IF NOT EXISTS photo_checks (   -- whether a member's small photo exists (checked once)
+    bioguide_id TEXT PRIMARY KEY,
+    url         TEXT NOT NULL,
+    ok          INTEGER NOT NULL,            -- 1 = the URL served an image, 0 = it did not
+    checked_at  TEXT NOT NULL,
+    unsure      INTEGER                      -- 1 = the check could not tell (ok is then 0), asked again after a day
+);
 CREATE TABLE IF NOT EXISTS source_files (   -- last-modified stamps of individual source files
     source        TEXT NOT NULL,
     name          TEXT NOT NULL,
     last_modified TEXT,
     PRIMARY KEY (source, name)
 );
+CREATE TABLE IF NOT EXISTS loaded_files (   -- the version of each downloaded file that stored data came from
+    loader    TEXT NOT NULL,                 -- the step that read it: 'members', 'votes:house:119', 'clerk:house'
+    path      TEXT NOT NULL,                 -- folder under data/raw and file name, e.g. 'voteview/H119_votes.csv'
+    sha256    TEXT NOT NULL,
+    context   TEXT,                          -- what else the data depends on, e.g. 'congress=119'
+    loaded_at TEXT NOT NULL,
+    PRIMARY KEY (loader, path)
+);
+CREATE TABLE IF NOT EXISTS clerk_vacates (      -- House members who left their seat, from MemberData.xml
+    bioguide_id TEXT PRIMARY KEY,                -- predecessor-info/pred-memindex
+    vacate_date TEXT NOT NULL,                   -- ISO yyyy-mm-dd, from pred-vacate-date/@date (yyyymmdd)
+    cause       TEXT,                            -- predecessor-info/@cause as given (e.g. 'D'), else NULL
+    successor   TEXT                             -- bioguideID of the member whose record names them, else NULL
+);
+CREATE TABLE IF NOT EXISTS clerk_committees (   -- House committee and subcommittee assignments
+    bioguide_id  TEXT NOT NULL,
+    committee_id TEXT NOT NULL,                  -- congress-legislators form: comcode 'BA00' -> 'HSBA', subcomcode 'BA01' -> 'HSBA01'
+    parent_id    TEXT,                           -- 'HSBA' for a subcommittee, else NULL
+    name         TEXT,                           -- committee-fullname / subcommittee-fullname from the file's <committees> list
+    rank         INTEGER,
+    title        TEXT,                           -- @leadership (e.g. 'Chairman', 'Ranking Member'), else NULL
+    PRIMARY KEY (bioguide_id, committee_id)
+);
 CREATE TABLE IF NOT EXISTS sync_log (       -- when each source was last checked / last changed
     source     TEXT PRIMARY KEY,
-    checked_at TEXT,
-    changed_at TEXT,
-    detail     TEXT
+    checked_at TEXT,                         -- the last check that reached the source
+    changed_at TEXT,                         -- when its content last changed (not --force or a parser change)
+    detail     TEXT                          -- JSON: {"parser": 3, "processed_at": ...} (config.PARSER_VERSION)
 );
 """
 
 
-MIGRATIONS = {  # columns added after the first release: table -> {column: type}
+# Columns added after the first release: table -> {column: type}. Only ever add columns here; new
+# tables go in SCHEMA above (CREATE TABLE IF NOT EXISTS). INSERTs name their columns, so an added
+# column never shifts the values of an existing statement.
+MIGRATIONS = {
     "bills": {"stages_json": "TEXT"},
+    "terms": {"parties_json": "TEXT"},
+    "photo_checks": {"unsure": "INTEGER"},
 }
+
+
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    """Create any missing table or column. connect() does this; steps that need a newer table also
+    call it, so they work on a connection opened some other way (e.g. a test's copy)."""
+    conn.executescript(SCHEMA)
+    for table, columns in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}  # r[1]: the column name
+        for column, ctype in columns.items():
+            if column not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
+    conn.commit()
 
 
 def connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
-    for table, columns in MIGRATIONS.items():
-        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-        for column, ctype in columns.items():
-            if column not in have:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
-    conn.commit()
+    ensure_schema(conn)
     return conn
